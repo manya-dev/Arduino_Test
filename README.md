@@ -115,8 +115,8 @@ O código está em [`src/main.cpp`](src/main.cpp) (projeto PlatformIO) e está c
 ## Como reproduzir este projeto
 
 1. Clonar o repositório e abri-lo no VSCode com a extensão **PlatformIO** (**PIO Home → Projects → Add Existing**).
-2. Montar o circuito segundo o [esquema](#esquema-do-circuito).
-3. Ligar o Arduino por USB e fazer **Upload**.
-4. Abrir o **Serial Monitor** (9600 baud) para ver os valores lidos.
+2. Ligar o LED externo ao pino 3 através de uma resistência de 220 Ω (cátodo ao GND) e o speaker piezo ao pino 4 e GND. Para uma coluna de baixa impedância, usar um amplificador/driver; não a ligar diretamente ao Arduino.
+3. Ligar o Arduino por USB e fazer **Upload**. Ao iniciar, o LED deve piscar uma vez e o speaker deve tocar um tom curto.
+4. Abrir a página em Chrome ou Edge através de localhost ou HTTPS e selecionar **Connect Arduino**. **Test LED + Speaker** liga/desliga os dois outputs; selecionar **Start Listening** para reproduzir o código Morse dos dois termos mais longos reconhecidos.
 
 Guia completo: [Computação Física com Arduino](https://hacktoimprove.com/classes/Recursos/ComputacaoFisicaArduino/)

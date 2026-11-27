@@ -1,107 +1,149 @@
 /*
- * Basic Arduino Template - Blink
- * ------------------------------
- * Blinks an LED connected to pin 13, once per second.
+ * Receives Morse signals over USB serial and plays them on an LED and piezo.
  *
- * Wiring: plug the LED straight into the top header of the UNO.
- *   - long leg  (+, anode)   -> pin 13
- *   - short leg (-, cathode) -> GND (right next to pin 13)
- *   (a 220 ohm resistor in series is the safer habit for LEDs)
- * The UNO's built-in "L" LED is also on pin 13, so it blinks too.
+ * Wiring for an Arduino UNO:
+ *   - External LED anode (+) -> pin 3 through a 220 ohm resistor
+ *   - External LED cathode (-) -> GND
+ *   - Piezo speaker (+) -> pin 4
+ *   - Piezo speaker (-) -> GND
  *
- *              _____
- *             /     \
- *             | LED |
- *             |_____|
- *              |   |
- *          (-) |   | (+)
- *       short  |   |  long leg
- *   +----------|---|--------------------------------+
- *   |  AREF  GND  13   12   11   10    9    8      |
- *   |                                               |
- *   |  [USB]          ARDUINO UNO                   |
- *   |                                               |
- *   |  [PWR]                                        |
- *   +-----------------------------------------------+
+ * Do not connect a low-impedance speaker directly to a pin; use an appropriate
+ * amplifier/driver.
  *
- * Every Arduino sketch has two required functions:
- *   setup() -> runs ONCE when the board powers on or is reset
- *   loop()  -> runs AGAIN AND AGAIN, forever, after setup() finishes
- *
- * In PlatformIO (unlike the Arduino IDE) we must include Arduino.h
- * ourselves. It gives us pinMode(), digitalWrite(), delay(), etc.
+ * The browser sends one line per Morse signal (for example ".150") or T1/T0
+ * to turn the test output on/off.
  */
 #include <Arduino.h>
 
-// ---------------------------------------------------------------------------
-// Global variables
-// Declared OUTSIDE any function, so setup(), loop() and any other
-// function can use them. Their values are kept between loop() runs.
-// ---------------------------------------------------------------------------
+const uint8_t ledPin = 3;
+const uint8_t buzzerPin = 4;
+const unsigned int dotLength = 150;
+const unsigned int dashLength = 400;
 
-// The pin our LED is connected to. "const" means it can never change.
-const int ledPin = 13;
+char commandBuffer[8];
+uint8_t commandLength = 0;
+bool commandOverflow = false;
+bool outputTestOn = false;
 
-// An "int" stores a whole number (no decimals), e.g. -3, 0, 500.
-// Here it holds how long the LED stays on/off, in milliseconds.
-int blinkDelay = 500;
-
-// A "bool" (boolean) stores only two values: true or false.
-// It remembers whether the LED should be on (true) or off (false).
-// We start with the LED off.
-bool ledIsOn = false;
-
-// ---------------------------------------------------------------------------
-// A dummy function
-// Functions let us give a name to a block of code and reuse it.
-//   void          -> this function does not return any value
-//   sayHello      -> the function's name
-//   ()            -> it takes no inputs (parameters)
-// It isn't needed for blinking - it's here to show how functions work.
-// ---------------------------------------------------------------------------
-void sayHello()
+void playSignal(char symbol, unsigned int gap)
 {
-  Serial.println("Hello from sayHello()!");
+  if (outputTestOn)
+  {
+    return;
+  }
+
+  const unsigned int signalLength = symbol == '.' ? dotLength : dashLength;
+
+  digitalWrite(ledPin, HIGH);
+  tone(buzzerPin, 800);
+  delay(signalLength);
+  noTone(buzzerPin);
+  digitalWrite(ledPin, LOW);
+  delay(gap);
 }
 
-// ---------------------------------------------------------------------------
-// setup(): runs once at the start
-// ---------------------------------------------------------------------------
+void processCommand()
+{
+  if (commandOverflow || commandLength == 0)
+  {
+    Serial.println("ERR");
+    return;
+  }
+
+  if (commandLength == 2 && commandBuffer[0] == 'T' &&
+      (commandBuffer[1] == '0' || commandBuffer[1] == '1'))
+  {
+    outputTestOn = commandBuffer[1] == '1';
+    digitalWrite(ledPin, outputTestOn ? HIGH : LOW);
+    if (outputTestOn)
+    {
+      tone(buzzerPin, 800);
+    }
+    else
+    {
+      noTone(buzzerPin);
+    }
+    return;
+  }
+
+  if (commandLength < 2)
+  {
+    Serial.println("ERR");
+    return;
+  }
+
+  const char symbol = commandBuffer[0];
+  if (symbol != '.' && symbol != '-')
+  {
+    Serial.println("ERR");
+    return;
+  }
+
+  unsigned int gap = 0;
+  for (uint8_t i = 1; i < commandLength; i++)
+  {
+    const char digit = commandBuffer[i];
+    if (digit < '0' || digit > '9')
+    {
+      Serial.println("ERR");
+      return;
+    }
+
+    const unsigned int digitValue = digit - '0';
+    if (gap > (2000 - digitValue) / 10)
+    {
+      Serial.println("ERR");
+      return;
+    }
+    gap = gap * 10 + digitValue;
+  }
+
+  playSignal(symbol, gap);
+}
+
+void testOutputs()
+{
+  digitalWrite(ledPin, HIGH);
+  delay(300);
+  digitalWrite(ledPin, LOW);
+  delay(200);
+
+  tone(buzzerPin, 800);
+  delay(400);
+  noTone(buzzerPin);
+}
+
 void setup()
 {
-  // Tell the board that ledPin is an OUTPUT (we send voltage out of it).
   pinMode(ledPin, OUTPUT);
-
-  // Start serial communication at 9600 baud so we can print messages.
-  // Open the PlatformIO Serial Monitor to read them (speed must match:
-  // see monitor_speed in platformio.ini).
+  pinMode(buzzerPin, OUTPUT);
+  digitalWrite(ledPin, LOW);
   Serial.begin(9600);
-
-  // Call (use) our dummy function.
-  sayHello();
+  testOutputs();
 }
 
-// ---------------------------------------------------------------------------
-// loop(): runs forever
-// ---------------------------------------------------------------------------
 void loop()
 {
-  // Flip the boolean: "!" means NOT, so true becomes false and
-  // false becomes true. Each time loop() runs, the state swaps.
-  ledIsOn = !ledIsOn;
-
-  // Use the boolean to decide what to do.
-  if (ledIsOn)
+  while (Serial.available() > 0)
   {
-    digitalWrite(ledPin, HIGH); // HIGH = 5V on the pin -> LED on
-    Serial.println("LED is ON");
-  }
-  else
-  {
-    digitalWrite(ledPin, LOW); // LOW = 0V on the pin -> LED off
-    Serial.println("LED is OFF");
-  }
+    const char incoming = Serial.read();
 
-  // Wait blinkDelay milliseconds before loop() runs again.
-  delay(blinkDelay);
+    if (incoming == '\n')
+    {
+      processCommand();
+      commandLength = 0;
+      commandOverflow = false;
+    }
+    else if (incoming != '\r')
+    {
+      if (commandLength < sizeof(commandBuffer))
+      {
+        commandBuffer[commandLength++] = incoming;
+      }
+      else
+      {
+        commandOverflow = true;
+      }
+    }
+  }
 }
